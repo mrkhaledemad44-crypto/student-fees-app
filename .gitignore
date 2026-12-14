@@ -1,0 +1,8 @@
+# ناتج البناء
+out/
+*.apk
+*.idsig
+# المفتاح — ممنوع يدخل الريبو
+keystore/
+*.keystore
+*.jks
