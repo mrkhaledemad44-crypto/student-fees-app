@@ -82,7 +82,7 @@ bash build.sh
 
 ## النسخ الجاهزة (Releases)
 
-كل إصدار ليه tag وملف APK جاهز في صفحة **Releases**. افتح Releases، اختار النسخة، نزّل `Student-Fees-x.y.apk`، وركّبه على الموبايل على طول، من غير ما تبني حاجة.
+كل إصدار ليه tag وملف APK جاهز في صفحة **Releases**: [أحدث نسخة جاهزة](https://github.com/mrkhaledemad44-crypto/student-fees-app/releases/latest). افتح Releases، اختار النسخة، نزّل `Student-Fees-x.y.apk`، وركّبه على الموبايل على طول، من غير ما تبني حاجة.
 
 ### ليه مفيش بناء تلقائي على GitHub (Actions)؟
 
