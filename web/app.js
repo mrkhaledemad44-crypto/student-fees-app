@@ -164,7 +164,7 @@
      'exportText', 'importText', 'monthSheet', 'monthList',
      'payOverlay', 'payTitle', 'payInfo', 'payInput', 'payAllRow', 'payAll', 'payFull',
      'confirmOverlay', 'confirmText', 'confirmYes', 'confirmNo', 'confirmThird', 'toast', 'tabbar',
-     'sibOverlay', 'sibSearch', 'sibList'
+     'sibOverlay', 'sibSearch', 'sibList', 'sibOptWrap', 'sibOpt', 'sibOptText'
     ].forEach(function (id) { el[id] = document.getElementById(id); });
 
     var toastTimer = null;
@@ -1172,6 +1172,20 @@
         } else {
             el.payAllRow.hidden = true;
         }
+        var payBros = brosOf(g.id, s.id);
+        if (payBros.length) {
+            el.sibOptWrap.hidden = false;
+            el.sibOpt.checked = true;
+            el.sibOptText.textContent = payBros.map(function (b) {
+                var bs = findStudent(b.g, b.s);
+                if (!bs) return 'أخوه اتشال';
+                return bs.name + ' (' + money(bs.amount) + ' ج.م)';
+            }).join('، ');
+        } else {
+            el.sibOptWrap.hidden = true;
+            el.sibOpt.checked = true;
+            el.sibOptText.textContent = '';
+        }
         el.payInput.value = '';
         el.payOverlay.hidden = false;
     }
@@ -1224,6 +1238,7 @@
         else value = amount;
         if (!(value > 0)) { toast('اكتب مبلغ أكبر من صفر'); return; }
 
+        var wantBros = !el.sibOptWrap.hidden && el.sibOpt.checked;
         var date = todayISO();
         var res = applyPayment(g, s, value, date);
         if (!res.used) { toast('الشهر مدفوع بالكامل'); return; }
@@ -1232,8 +1247,13 @@
         // ١) الطالب اللي لمسه بيتحفظ على الموبايل الأول
         try { persist(); } catch (e) {}
 
-        var bros = brosOf(g.id, s.id);
-        if (!bros.length) { toast('اتسجل ' + money(res.used) + ' ج.م لـ' + s.name); return; }
+        var allBros = brosOf(g.id, s.id);
+        var bros = wantBros ? allBros : [];
+        if (!bros.length) {
+            toast('اتسجل ' + money(res.used) + ' ج.م لـ' + s.name +
+                (allBros.length ? ' — أخواته ما اتسجلوش (شلت العلامة)' : ''));
+            return;
+        }
 
         // ٢) كل أخ بمبلغه هو، ومفيش حاجة بتتكتب فوق دفع موجود
         var lines = [s.name + ': ' + money(res.used) + ' ج.م — ' + monthsText(res.allocs)];
