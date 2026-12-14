@@ -80,6 +80,15 @@ h1,h2,h3,p{margin:0}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .chip{border-radius:999px;padding:7px 12px;font-size:11.5px;font-weight:700;background:#F1F4F6;color:var(--ink2)}
 .chip.on{background:var(--teal);color:#fff}
+.sibchip{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 12px;margin:6px 6px 0 0;font-size:11.5px;font-weight:700;background:#E9F0F7;color:#4A7BA6}
+.sibchip .sibx{background:transparent;color:#4A7BA6;font-size:12px;font-weight:700;padding:0 2px;line-height:1}
+.sibnote{font-size:11.5px;color:var(--ink3);margin-top:8px;line-height:1.6}
+.who .sibwho{color:#4A7BA6;font-weight:700}
+.sibgroup{font-size:11px;color:var(--ink3);padding:12px 18px 6px;font-weight:700}
+.sibname{font-weight:700;font-size:13.5px}
+.sibtag{font-size:11px;font-weight:700;color:var(--ink2);background:#F1F4F6;border-radius:999px;padding:5px 9px}
+.sibsearch{padding:0 18px 6px}
+.dialog .line.multi{white-space:pre-line;line-height:1.9}
 .row{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .av{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#EEF2F5;color:var(--ink2);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
@@ -305,7 +314,17 @@ textarea.field{min-height:84px;resize:vertical}
     <div class="actions">
       <button class="btn primary" id="confirmYes" type="button">نعم</button>
       <button class="btn" id="confirmNo" type="button">لا</button>
+      <button class="btn" id="confirmThird" type="button" hidden>رجوع</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay" id="sibOverlay" hidden>
+  <div class="sheet-panel">
+    <div class="grabber"></div>
+    <h3>اربط أخ</h3>
+    <div class="sibsearch"><input class="field" id="sibSearch" type="text" placeholder="دور بالاسم"></div>
+    <div id="sibList"></div>
   </div>
 </div>
 

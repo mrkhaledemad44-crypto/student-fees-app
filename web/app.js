@@ -82,7 +82,7 @@
         return PALETTE[index % PALETTE.length];
     }
 
-    function blank() { return { v: 2, groups: [] }; }
+    function blank() { return { v: 2, groups: [], sib: [] }; }
     function load(key, fallback) {
         try {
             var raw = localStorage.getItem(key);
@@ -121,6 +121,7 @@
                 var fromDisk = JSON.parse(disk);
                 if (fromDisk && fromDisk.groups && fromDisk.groups.length) {
                     db = { v: 2, groups: fromDisk.groups };
+                    if (fromDisk.sib && fromDisk.sib.length) db.sib = fromDisk.sib;
                     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e2) {}
                 }
             }
@@ -151,6 +152,7 @@
     var newGroupOpen = false;
     var pendingPay = null;
     var pendingUnmark = null;
+    var sibPickFor = null;
 
     var el = {};
     ['backBtn', 'pageTitle', 'pageSub', 'monthBar', 'prevMonth', 'monthPill', 'monthPillText', 'nextMonth',
@@ -161,15 +163,16 @@
      'searchInput', 'sortChips', 'filters', 'emptyNote', 'list', 'addArea', 'groupForm',
      'exportText', 'importText', 'monthSheet', 'monthList',
      'payOverlay', 'payTitle', 'payInfo', 'payInput', 'payAllRow', 'payAll', 'payFull',
-     'confirmOverlay', 'confirmText', 'confirmYes', 'confirmNo', 'toast', 'tabbar'
+     'confirmOverlay', 'confirmText', 'confirmYes', 'confirmNo', 'confirmThird', 'toast', 'tabbar',
+     'sibOverlay', 'sibSearch', 'sibList'
     ].forEach(function (id) { el[id] = document.getElementById(id); });
 
     var toastTimer = null;
-    function toast(text) {
+    function toast(text, ms) {
         el.toast.textContent = text;
         el.toast.className = 'toast show';
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { el.toast.className = 'toast'; }, 2400);
+        toastTimer = setTimeout(function () { el.toast.className = 'toast'; }, ms || 2400);
     }
 
     function group() {
@@ -210,7 +213,7 @@
         for (var i = log.length - 1; i >= 0; i -= 1) if (log[i].m === m) return log[i].d;
         return '';
     }
-    function addPayment(s, m, amount) {
+    function addPayment(s, m, amount, dateISO) {
         var left = leftFor(s, m);
         if (left <= 0) return false;
         var take = Math.min(amount, left);
@@ -218,13 +221,67 @@
         s.paid = s.paid || {};
         s.paid[m] = payFor(s, m) + take;
         s.payLog = s.payLog || [];
-        s.payLog.push({ m: m, d: todayISO(), a: take });
+        s.payLog.push({ m: m, d: dateISO || todayISO(), a: take });
         if (s.payLog.length > 300) s.payLog = s.payLog.slice(-300);
         return true;
     }
     function clearPayment(s, m) {
         if (s.paid) delete s.paid[m];
         if (s.payLog) s.payLog = s.payLog.filter(function (item) { return item.m !== m; });
+    }
+
+    /* ---------- الأخوات ---------- */
+    // الربط علاقة ثابتة بين طالبين، متخزنة في db.sib كأزواج.
+    // شكل paid و payLog ما اتغيرش خالص، فأي نسخة قديمة تتحدّث عادي.
+    function sibPairs() {
+        if (!db.sib || !db.sib.length) db.sib = db.sib || [];
+        return db.sib;
+    }
+    function groupById(id) {
+        for (var i = 0; i < db.groups.length; i += 1) if (db.groups[i].id === id) return db.groups[i];
+        return null;
+    }
+    function sameSide(side, gid, sid) { return !!side && side.g === gid && side.s === sid; }
+    function brosOf(gid, sid) {
+        var out = [];
+        (db.sib || []).forEach(function (p) {
+            if (!p) return;
+            if (sameSide(p.a, gid, sid)) out.push(p.b);
+            else if (sameSide(p.b, gid, sid)) out.push(p.a);
+        });
+        return out;
+    }
+    function isLinked(gid1, sid1, gid2, sid2) {
+        var list = brosOf(gid1, sid1);
+        for (var i = 0; i < list.length; i += 1) if (list[i].g === gid2 && list[i].s === sid2) return true;
+        return false;
+    }
+    function linkPair(gid1, sid1, gid2, sid2) {
+        if (isLinked(gid1, sid1, gid2, sid2)) return false;
+        sibPairs().push({ a: { g: gid1, s: sid1 }, b: { g: gid2, s: sid2 } });
+        return true;
+    }
+    function unlinkPair(gid1, sid1, gid2, sid2) {
+        db.sib = (db.sib || []).filter(function (p) {
+            if (!p) return false;
+            var ab = sameSide(p.a, gid1, sid1) && sameSide(p.b, gid2, sid2);
+            var ba = sameSide(p.b, gid1, sid1) && sameSide(p.a, gid2, sid2);
+            return !(ab || ba);
+        });
+    }
+    function broNames(gid, sid) {
+        return brosOf(gid, sid).map(function (b) {
+            var bs = findStudent(b.g, b.s);
+            return bs ? bs.name : '';
+        }).filter(function (n) { return !!n; });
+    }
+    function monthsText(allocs) {
+        var uniq = [];
+        allocs.forEach(function (al) {
+            var n = monthLabel(al.m);
+            if (uniq.indexOf(n) < 0) uniq.push(n);
+        });
+        return uniq.join(' + ');
     }
 
     // The earliest month this group has any record in. Nothing older can be owed.
@@ -338,6 +395,7 @@
             if (!parsed || !parsed.groups || !parsed.groups.length) throw new Error('bad');
             db = { v: 2, groups: parsed.groups };
             if (typeof parsed.window === 'number') db.window = parsed.window;
+            if (parsed.sib && parsed.sib.length) db.sib = parsed.sib;
             groupId = db.groups[0].id;
             addOpen = false;
             newGroupOpen = false;
@@ -777,6 +835,13 @@
             }
             who.appendChild(nameBtn);
             who.appendChild(sub);
+            var broNamesList = broNames(g.id, s.id);
+            if (broNamesList.length) {
+                var linkLine = document.createElement('span');
+                linkLine.className = 'sub sibwho';
+                linkLine.textContent = (broNamesList.length === 1 ? 'مع أخوه: ' : 'مع أخواته: ') + broNamesList.join('، ');
+                who.appendChild(linkLine);
+            }
 
             var pay = document.createElement('button');
             pay.type = 'button';
@@ -851,9 +916,86 @@
         el.groupForm.appendChild(delActions);
     }
 
+    function openSibPicker() {
+        if (!sibPickFor) return;
+        el.sibSearch.value = '';
+        renderSibList('');
+        el.sibOverlay.hidden = false;
+    }
+    function renderSibList(q) {
+        el.sibList.textContent = '';
+        var term = String(q || '').trim();
+        var any = false;
+        db.groups.forEach(function (g2) {
+            if (!sibPickFor) return;
+            var items = g2.students.filter(function (st) {
+                if (g2.id === sibPickFor.g && st.id === sibPickFor.s) return false;
+                if (isLinked(sibPickFor.g, sibPickFor.s, g2.id, st.id)) return false;
+                return !term || String(st.name).indexOf(term) >= 0;
+            });
+            if (!items.length) return;
+            var head = document.createElement('div');
+            head.className = 'sibgroup';
+            head.textContent = g2.name;
+            el.sibList.appendChild(head);
+            items.forEach(function (st) {
+                any = true;
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'mitem';
+                var nm = document.createElement('span');
+                nm.className = 'sibname';
+                nm.textContent = st.name;
+                b.appendChild(nm);
+                var tag = document.createElement('span');
+                tag.className = 'sibtag';
+                tag.textContent = 'اشتراكه ' + money(st.amount) + ' ج.م';
+                b.appendChild(tag);
+                b.addEventListener('click', function () {
+                    if (!sibPickFor) return;
+                    linkPair(sibPickFor.g, sibPickFor.s, g2.id, st.id);
+                    sibPickFor = null;
+                    el.sibOverlay.hidden = true;
+                    persist();
+                    toast('اتربطوا');
+                });
+                el.sibList.appendChild(b);
+            });
+        });
+        if (!any) {
+            var none = document.createElement('p');
+            none.className = 'empty';
+            none.textContent = term ? 'مفيش طالب بالاسم ده.' : 'مفيش طلاب تانيين يتربطوا.';
+            el.sibList.appendChild(none);
+        }
+    }
+
     function askUnmark(g, s) {
-        pendingUnmark = { groupId: g.id, studentId: s.id, month: month };
-        el.confirmText.textContent = 'متأكد إنك عايز تلغي دفع ' + s.name + ' لشهر ' + monthLabel(month) + '؟';
+        var paidBros = brosOf(g.id, s.id).filter(function (b) {
+            var bs = findStudent(b.g, b.s);
+            return bs && paidIn(bs, month);
+        });
+        pendingUnmark = { groupId: g.id, studentId: s.id, month: month, sname: s.name, bros: paidBros };
+        el.confirmText.className = 'line';
+        el.confirmYes.hidden = false;
+        el.confirmNo.hidden = false;
+        if (paidBros.length) {
+            var names = paidBros.map(function (b) {
+                var bs = findStudent(b.g, b.s);
+                var bg = groupById(b.g);
+                return (bs ? bs.name : 'أخوه') + (bg ? ' (' + bg.name + ')' : '');
+            }).join('، ');
+            el.confirmText.textContent = s.name + ' متسجل في نفس الدفعة مع ' + names +
+                '. لو ألغيت دفع ' + s.name + ' لوحده، هما هيفضلوا مسجلين دافع. تحب تلغي دفعهم كمان؟';
+            el.confirmYes.textContent = 'الغِ الكل';
+            el.confirmNo.textContent = 'الغِ ده بس';
+            el.confirmThird.hidden = false;
+        } else {
+            el.confirmText.textContent = 'متأكد إنك عايز تلغي دفع ' + s.name + ' لشهر ' + monthLabel(month) + '؟';
+            el.confirmYes.textContent = 'نعم';
+            el.confirmNo.textContent = 'لا';
+            el.confirmThird.hidden = true;
+        }
         el.confirmOverlay.hidden = false;
     }
     function closeConfirm() {
@@ -875,7 +1017,14 @@
             var newAmount = parseAmount(amountField.input.value, s.amount);
             g.students = g.students.map(function (item) {
                 if (item.id !== s.id) return item;
-                return { id: item.id, name: newName, amount: newAmount, paid: item.paid || {}, payLog: item.payLog || [] };
+                var kept = {};
+                Object.keys(item).forEach(function (k) { kept[k] = item[k]; });
+                kept.id = item.id;
+                kept.name = newName;
+                kept.amount = newAmount;
+                kept.paid = item.paid || {};
+                kept.payLog = item.payLog || [];
+                return kept;
             });
             editing = '';
             persist();
@@ -885,6 +1034,47 @@
         box.appendChild(nameField.wrap);
         box.appendChild(amountField.wrap);
         box.appendChild(actions);
+
+        var brosBox = document.createElement('div');
+        var brosHead = document.createElement('span');
+        brosHead.className = 'field-label';
+        brosHead.textContent = 'أخواته — بيتسجلوا معاه تلقائي، كل واحد بمبلغه';
+        brosBox.appendChild(brosHead);
+        var broList = brosOf(g.id, s.id);
+        if (!broList.length) {
+            var none = document.createElement('p');
+            none.className = 'sibnote';
+            none.textContent = 'مفيش أخوات مربوطين.';
+            brosBox.appendChild(none);
+        }
+        broList.forEach(function (b) {
+            var bs = findStudent(b.g, b.s);
+            var bg = groupById(b.g);
+            var chipEl = document.createElement('span');
+            chipEl.className = 'sibchip';
+            var t = document.createElement('span');
+            t.textContent = (bs ? bs.name : 'اتشال') + (bg ? ' — ' + bg.name : '');
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.className = 'sibx';
+            x.textContent = '✕';
+            x.addEventListener('click', function () {
+                unlinkPair(g.id, s.id, b.g, b.s);
+                persist();
+                toast('اتفك الربط');
+            });
+            chipEl.appendChild(t);
+            chipEl.appendChild(x);
+            brosBox.appendChild(chipEl);
+        });
+        var broActions = document.createElement('div');
+        broActions.className = 'actions';
+        broActions.appendChild(button('+ اربط أخ', 'teal', function () {
+            sibPickFor = { g: g.id, s: s.id };
+            openSibPicker();
+        }));
+        brosBox.appendChild(broActions);
+        box.appendChild(brosBox);
 
         var del = document.createElement('div');
         del.className = 'actions';
@@ -991,9 +1181,10 @@
     }
 
     // Money goes to the oldest unpaid month first, so nothing typed is silently dropped.
-    function applyPayment(g, s, amount) {
+    function applyPayment(g, s, amount, dateISO) {
         var left = Number(amount) || 0;
-        if (!(left > 0)) return 0;
+        var allocs = [];
+        if (!(left > 0)) return { used: 0, allocs: allocs };
         var months = arrearsFor(g, s).months.slice().sort();
         if (!months.length) months = [month];
         var used = 0;
@@ -1002,15 +1193,29 @@
             var need = leftFor(s, k);
             if (need <= 0) return;
             var take = Math.min(need, left);
-            if (addPayment(s, k, take)) { used += take; left -= take; }
+            if (addPayment(s, k, take, dateISO)) {
+                used += take; left -= take;
+                allocs.push({ m: k, a: take, full: take >= need });
+            }
         });
-        return used;
+        return { used: used, allocs: allocs };
     }
+    // نتيجة الدفع: بتتعرض له بالاسم والمبلغ، ومين اتخطى وليه
+    function showResult(lines) {
+        pendingUnmark = null;
+        el.confirmText.className = 'line multi';
+        el.confirmText.textContent = lines.join('\n');
+        el.confirmYes.textContent = 'تمام';
+        el.confirmYes.hidden = false;
+        el.confirmNo.hidden = true;
+        el.confirmThird.hidden = true;
+        el.confirmOverlay.hidden = false;
+    }
+
     function recordPay(amount, full, all) {
         var pending = pendingPay;
         if (!pending) return;
-        var g = null;
-        for (var i = 0; i < db.groups.length; i += 1) if (db.groups[i].id === pending.groupId) g = db.groups[i];
+        var g = groupById(pending.groupId);
         var s = findStudent(pending.groupId, pending.studentId);
         if (!s || !g) { closePay(); return; }
         var value;
@@ -1018,11 +1223,47 @@
         else if (full) value = leftFor(s, month);
         else value = amount;
         if (!(value > 0)) { toast('اكتب مبلغ أكبر من صفر'); return; }
-        var used = applyPayment(g, s, value);
+
+        var date = todayISO();
+        var res = applyPayment(g, s, value, date);
+        if (!res.used) { toast('الشهر مدفوع بالكامل'); return; }
         closePay();
-        if (!used) { toast('الشهر مدفوع بالكامل'); return; }
-        persist();
-        toast('تم تسجيل ' + money(used) + ' ج.م');
+
+        // ١) الطالب اللي لمسه بيتحفظ على الموبايل الأول
+        try { persist(); } catch (e) {}
+
+        var bros = brosOf(g.id, s.id);
+        if (!bros.length) { toast('اتسجل ' + money(res.used) + ' ج.م لـ' + s.name); return; }
+
+        // ٢) كل أخ بمبلغه هو، ومفيش حاجة بتتكتب فوق دفع موجود
+        var lines = [s.name + ': ' + money(res.used) + ' ج.م — ' + monthsText(res.allocs)];
+        bros.forEach(function (b) {
+            var bs = findStudent(b.g, b.s);
+            if (!bs) { lines.push('أخوه: مش موجود دلوقتي — ما اتسجلش'); return; }
+            var done = [];
+            var skipped = [];
+            try {
+                res.allocs.forEach(function (al) {
+                    if (!al.full) { skipped.push(monthLabel(al.m) + ': الدفعة جزئية'); return; }
+                    if (paidIn(bs, al.m)) { skipped.push(monthLabel(al.m) + ': مسجل دافع'); return; }
+                    var need = leftFor(bs, al.m);
+                    if (!(need > 0)) { skipped.push(monthLabel(al.m) + ': مسجل دافع'); return; }
+                    var fee = Number(bs.amount) || 0;
+                    var take = Math.min(fee, need);
+                    if (take > 0 && addPayment(bs, al.m, take, date)) {
+                        done.push(money(take) + ' ج.م — ' + monthLabel(al.m));
+                    }
+                });
+                persist();
+            } catch (err) {
+                lines.push(bs.name + ': حصلت مشكلة وما اتحفظش — دفع ' + s.name + ' محفوظ');
+                return;
+            }
+            if (done.length) lines.push(bs.name + ': ' + done.join(' + '));
+            if (skipped.length) lines.push(bs.name + ': اتخطى — ' + skipped.join('، '));
+            if (!done.length && !skipped.length) lines.push(bs.name + ': مفيش حاجة اتسجلت');
+        });
+        showResult(lines);
     }
 
     /* ---------- statement ---------- */
@@ -1051,21 +1292,32 @@
         var pending = pendingUnmark;
         closeConfirm();
         if (!pending) return;
-        for (var i = 0; i < db.groups.length; i += 1) {
-            if (db.groups[i].id !== pending.groupId) continue;
-            var students = db.groups[i].students;
-            for (var j = 0; j < students.length; j += 1) {
-                if (students[j].id !== pending.studentId) continue;
-                clearPayment(students[j], pending.month);
-                persist();
-                toast('اتلغت علامة الدفع');
-                return;
-            }
-        }
+        var st = findStudent(pending.groupId, pending.studentId);
+        if (st) clearPayment(st, pending.month);
+        var n = 0;
+        (pending.bros || []).forEach(function (b) {
+            var bs = findStudent(b.g, b.s);
+            if (bs) { clearPayment(bs, pending.month); n += 1; }
+        });
+        persist();
+        toast(n ? 'اتلغى دفع ' + ar(n + 1) + ' طلاب' : 'اتلغت علامة الدفع');
     });
-    el.confirmNo.addEventListener('click', closeConfirm);
+    el.confirmNo.addEventListener('click', function () {
+        var pending = pendingUnmark;
+        closeConfirm();
+        if (!pending) return;
+        var st = findStudent(pending.groupId, pending.studentId);
+        if (st) clearPayment(st, pending.month);
+        persist();
+        toast((pending.bros && pending.bros.length) ? 'اتلغى دفع ' + pending.sname + ' بس' : 'اتلغت علامة الدفع');
+    });
     el.confirmOverlay.addEventListener('click', function (event) {
         if (event.target === el.confirmOverlay) closeConfirm();
+    });
+    el.confirmThird.addEventListener('click', closeConfirm);
+    el.sibSearch.addEventListener('input', function () { renderSibList(el.sibSearch.value); });
+    el.sibOverlay.addEventListener('click', function (event) {
+        if (event.target === el.sibOverlay) { sibPickFor = null; el.sibOverlay.hidden = true; }
     });
 
     document.getElementById('payFull').addEventListener('click', function () { recordPay(0, true, false); });
