@@ -102,24 +102,26 @@ bash build.sh
 ### لو احتجت تبني نسخة موقّعة على جهاز جديد
 
 1. نزّل الملف المشفّر من فولدر الـDrive على الجهاز.
-2. افتحه بكلمة السر:
-   - **لينكس أو ماك:** في الـTerminal اكتب
+2. غيّر اسم الملف اللي نزّلته لـ `backup.gpg` (من برنامج الملفات، عادي زي أي ملف).
+3. افتحه بكلمة السر:
+   - **لينكس أو ماك:** في الـTerminal اكتب السطرين دول:
      ```
-     gpg --decrypt "اسم الملف.gpg" > backup.tar.gz
+     gpg --decrypt backup.gpg > backup.tar.gz
      tar -xzf backup.tar.gz
      ```
    - **ويندوز:** نزّل برنامج Gpg4win، افتح الملف بـKleopatra، اختار Decrypt، اكتب كلمة السر، وبعدين فك ضغط الملف الناتج بأي برنامج ضغط.
-3. هتلاقي ملفين: `fees2.keystore` و `INFO.txt`. الـINFO.txt فيه الـalias وكلمة سر المفتاح.
-4. نزّل المشروع وابنِه (البناء محتاج لينكس أو ماك، أو WSL على ويندوز):
+4. هتلاقي ملفين: `fees2.keystore` و `INFO.txt`. الـINFO.txt فيه الـalias وكلمة سر المفتاح.
+5. نزّل المشروع وابنِه (البناء محتاج لينكس أو ماك، أو WSL على ويندوز):
    ```
    git clone https://github.com/mrkhaledemad44-crypto/student-fees-app
    cd student-fees-app
    bash setup-toolchain.sh
    export KS="$PWD/fees2.keystore"
-   export KSPASS=كلمة السر اللي في INFO.txt
+   export KSPASS=PUT_STOREPASS_HERE
    bash build.sh
    ```
-5. الناتج `fees2-app.apk`. ركّبه على الموبايل فوق النسخة القديمة، والبيانات بتفضل زي ما هي.
+   بدّل `PUT_STOREPASS_HERE` بكلمة سر المفتاح اللي في `INFO.txt`.
+6. الناتج `fees2-app.apk`. ركّبه على الموبايل فوق النسخة القديمة، والبيانات بتفضل زي ما هي.
 
 ### إزاي تتأكد إنه نفس المفتاح
 
